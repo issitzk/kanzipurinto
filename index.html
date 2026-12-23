@@ -1108,7 +1108,7 @@
             return await tryModel(model);
           } catch (err) {
             lastErr = err;
-            if (err.status === 404) continue;
+            if (err.status === 404 || err.status === 503 || err.status === 429) continue;
             throw err;
           }
         }
@@ -1128,7 +1128,7 @@
                 return await tryModel(model);
               } catch (err) {
                 lastErr = err;
-                if (err.status === 404) continue;
+                if (err.status === 404 || err.status === 503 || err.status === 429) continue;
                 throw err;
               }
             }
