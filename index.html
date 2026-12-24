@@ -505,20 +505,38 @@
         print-color-adjust: exact !important;
         -webkit-print-color-adjust: exact !important;
       }
-      /* 印刷時の1pxはみ出しによる白紙ページ発生を防止 */
+      /* 印刷時の1pxはみ出しによる白紙ページ発生を防止（iPhone / iPad Safari対応） */
       .sheet.landscape {
-        width: 296.5mm !important;
-        height: 209.5mm !important;
+        width: 295mm !important;
+        height: 207mm !important;
       }
       .sheet.portrait {
-        width: 209.5mm !important;
-        height: 296.5mm !important;
+        width: 207mm !important;
+        height: 295mm !important;
       }
       .sheet:last-child {
         page-break-after: auto !important;
         break-after: auto !important;
       }
       .empty-guide { display: none !important; }
+    }
+
+    /* 全画面プレビュー（スクショ撮影用） */
+    body.fullscreen-preview aside.no-print {
+      display: none !important;
+    }
+    body.fullscreen-preview #preview-toolbar {
+      display: none !important;
+    }
+    body.fullscreen-preview #preview-scroll-container {
+      padding: 12px !important;
+      background: #e2e8f0;
+    }
+    #btn-exit-fullscreen {
+      display: none;
+    }
+    body.fullscreen-preview #btn-exit-fullscreen {
+      display: inline-flex;
     }
   </style>
 </head>
@@ -784,8 +802,11 @@
   </aside>
 
   <!-- 右側：A4プレビュー領域 -->
-  <main class="flex-1 flex flex-col min-w-0 min-h-0 bg-slate-200/80">
-    <div class="no-print px-3 sm:px-4 py-2 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+  <main class="flex-1 flex flex-col min-w-0 min-h-0 bg-slate-200/80 relative">
+    <button id="btn-exit-fullscreen" type="button" class="no-print fixed top-3 right-3 z-50 items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-900/85 hover:bg-slate-900 text-white text-xs font-bold shadow-lg backdrop-blur transition">
+      <span>✕</span> 全画面をとじる
+    </button>
+    <div id="preview-toolbar" class="no-print px-3 sm:px-4 py-2 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
       <span id="preview-meta" class="text-xs text-slate-700 font-medium tabular-nums">選択中：0字 ／ 問題マス：0 / 0字</span>
       <div class="flex flex-wrap items-center gap-2">
         <div class="flex items-center bg-slate-100 rounded-lg border border-slate-200 p-0.5 text-xs">
@@ -793,6 +814,9 @@
           <button id="btn-zoom-75" type="button" class="px-2 py-1 rounded-md font-semibold text-slate-600 hover:text-slate-900">75%</button>
           <button id="btn-zoom-100" type="button" class="px-2 py-1 rounded-md font-semibold text-slate-600 hover:text-slate-900">100%</button>
         </div>
+        <button id="btn-fullscreen-preview" type="button" class="px-3 py-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-xs font-bold text-indigo-700 transition">
+          全画面プレビュー
+        </button>
         <button id="btn-toggle-answer" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-rose-50 text-xs font-bold text-slate-700 transition">
           解答を表示
         </button>
@@ -1708,6 +1732,21 @@ ${cleaned.slice(-300)}
         $('btn-zoom-fit').onclick = () => setZoom('fit');
         $('btn-zoom-75').onclick = () => setZoom('75');
         $('btn-zoom-100').onclick = () => setZoom('100');
+
+        const toggleFullscreenPreview = (force) => {
+          const isFull = typeof force === 'boolean'
+            ? document.body.classList.toggle('fullscreen-preview', force)
+            : document.body.classList.toggle('fullscreen-preview');
+          requestAnimationFrame(() => applyPreviewScale());
+          return isFull;
+        };
+        $('btn-fullscreen-preview').onclick = () => toggleFullscreenPreview(true);
+        $('btn-exit-fullscreen').onclick = () => toggleFullscreenPreview(false);
+        window.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && document.body.classList.contains('fullscreen-preview')) {
+            toggleFullscreenPreview(false);
+          }
+        });
 
         $('btn-print').onclick = () => window.print();
         window.addEventListener('resize', () => { if (state.zoom === 'fit') applyPreviewScale(); });
