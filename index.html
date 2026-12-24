@@ -216,9 +216,9 @@
       min-height: 277mm;
     }
 
-    /* 物語モード：1行目を含む全段落の先頭を1マス（1em）下げる */
+    /* 物語モード：1行目を含む全段落の先頭を1マス（1em）下げる／段落の境目でルビが右隣の行に重ならないよう余白を拡大 */
     .story-para {
-      margin: 0 0 0 0.75em;
+      margin: 0 0 0 1.25em;
       padding: 0;
       text-indent: 1em;
     }
@@ -503,16 +503,17 @@
         page-break-after: always !important;
         break-after: page !important;
         print-color-adjust: exact !important;
-        -webkit-print-color-adjust: exact !important;
       }
-      /* 印刷時の1pxはみ出しによる白紙ページ発生を防止（iPhone / iPad Safari対応） */
+      /* 印刷時の1pxはみ出しによる白紙ページ発生を防止（iPhone / iPad Safariの余白対応） */
       .sheet.landscape {
-        width: 295mm !important;
-        height: 207mm !important;
+        width: 285mm !important;
+        height: 196mm !important;
+        padding: 8mm 10mm !important;
       }
       .sheet.portrait {
-        width: 207mm !important;
-        height: 295mm !important;
+        width: 196mm !important;
+        height: 285mm !important;
+        padding: 8mm 10mm !important;
       }
       .sheet:last-child {
         page-break-after: auto !important;
@@ -1094,7 +1095,7 @@
         const inputKey = $('api-key-input') ? $('api-key-input').value.trim() : '';
         const apiKey = inputKey || localStorage.getItem('kanji_gemini_api_key') || '';
         if (!apiKey) {
-          throw new Error('「2. 文章・AI」タブに Gemini APIキーを入力してください。');
+          throw new Error('「2. 文章・AI」タブに Gemini APIキー入力してください。');
         }
         try { localStorage.setItem('kanji_gemini_api_key', apiKey); } catch (_) {}
 
