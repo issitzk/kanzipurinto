@@ -922,7 +922,7 @@
         return out;
       }
 
-      // 未選択漢字を通常文字へ戻し、重複マスを防止し、空の読み仮名を補完する
+      // 未選択漢字を通常文字へ戻し、重複マスを防止する（ダミーの「よみ」は絶対に入れない）
       function sanitizeTokens(rawText) {
         const norm = normalizeOkurigana(rawText);
         const allowed = new Set(state.selected);
@@ -936,10 +936,16 @@
             if (hasUnselected) return cleanK;
           }
           if (seen.has(cleanK)) return cleanK;
-          seen.add(cleanK);
           const cleanY = String(yomi || '').trim();
-          const finalY = cleanY || FALLBACK_YOMI[cleanK] || 'よみ';
-          return `［${cleanK}|${finalY}］`;
+          if (!cleanY || cleanY === 'よみ') {
+            if (FALLBACK_YOMI[cleanK]) {
+              seen.add(cleanK);
+              return `［${cleanK}|${FALLBACK_YOMI[cleanK]}］`;
+            }
+            return cleanK;
+          }
+          seen.add(cleanK);
+          return `［${cleanK}|${cleanY}］`;
         });
       }
 
@@ -948,34 +954,12 @@
         const re = /[\[\［]([^\|\｜\]\］]+)[\|\｜]([^\]\］\n]*)[\]\］]/g;
         let m;
         while ((m = re.exec(text)) !== null) {
-          for (const ch of m[1]) set.add(ch);
-        }
-        return set;
-      }
-
-      // 選択漢字100%収録保証（機械的定型文の繰り返しを使わず自然に補完）
-      function ensureExactCoverage(text) {
-        const cleaned = sanitizeTokens(text);
-        if (state.selected.length === 0) return cleaned.trim();
-        const covered = extractCoveredKanji(cleaned);
-        const missing = state.selected.filter(k => !covered.has(k));
-        if (missing.length === 0) return cleaned.trim();
-
-        if (state.mode === 'test') {
-          const extra = missing.map(k => `［${k}|${FALLBACK_YOMI[k] || 'よみ'}］をつかって短い文を書く。`);
-          return (cleaned.trim() ? cleaned.trim() + '\n' : '') + extra.join('\n');
-        }
-
-        const paras = [];
-        for (let i = 0; i < missing.length; i += 3) {
-          const chunk = missing.slice(i, i + 3).map(k => `［${k}|${FALLBACK_YOMI[k] || 'よみ'}］`);
-          if (chunk.length === 1) {
-            paras.push(`さいごに、${chunk[0]}についてもう一度たしかめた。`);
-          } else {
-            paras.push(`そのあと、${chunk.join('と')}のことをノートにまとめて一日を終えた。`);
+          const y = String(m[2] || '').trim();
+          if (y && y !== 'よみ') {
+            for (const ch of m[1]) set.add(ch);
           }
         }
-        return (cleaned.trim() ? cleaned.trim() + '\n\n' : '') + paras.join('\n\n');
+        return set;
       }
 
       function setStatus(msg, type = 'info') {
@@ -1095,7 +1079,7 @@
         const inputKey = $('api-key-input') ? $('api-key-input').value.trim() : '';
         const apiKey = inputKey || localStorage.getItem('kanji_gemini_api_key') || '';
         if (!apiKey) {
-          throw new Error('「2. 文章・AI」タブに Gemini APIキー入力してください。');
+          throw new Error('「2. 文章・AI」タブに Gemini APIキーを入力してください。');
         }
         try { localStorage.setItem('kanji_gemini_api_key', apiKey); } catch (_) {}
 
@@ -1138,7 +1122,7 @@
           }
         }
 
-        // すべて404だった場合は、このAPIキーで使えるモデル一覧を自動取得してリトライ
+        // すべて失敗した場合は、このAPIキーで使えるテキスト生成専用モデルを自動取得してリトライ
         try {
           const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
           if (listRes.ok) {
@@ -1146,14 +1130,24 @@
             const available = (listData.models || [])
               .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
               .map(m => String(m.name || '').replace(/^models\//, ''))
-              .filter(name => name.includes('gemini'));
+              .filter(name => {
+                const lower = name.toLowerCase();
+                return (
+                  lower.includes('gemini') &&
+                  !lower.includes('tts') &&
+                  !lower.includes('image') &&
+                  !lower.includes('embedding') &&
+                  !lower.includes('vision') &&
+                  !lower.includes('audio')
+                );
+              });
             const preferred = available.sort((a, b) => (b.includes('flash') ? 1 : 0) - (a.includes('flash') ? 1 : 0));
             for (const model of preferred) {
               try {
                 return await tryModel(model);
               } catch (err) {
                 lastErr = err;
-                if (err.status === 404 || err.status === 503 || err.status === 429) continue;
+                if (err.status === 400 || err.status === 404 || err.status === 503 || err.status === 429) continue;
                 throw err;
               }
             }
@@ -1163,46 +1157,6 @@
         }
 
         throw lastErr || new Error('API通信に失敗しました');
-      }
-
-      // 未選択漢字を通常文字へ戻し、重複マスを防止する（ダミーの「よみ」は絶対に入れない）
-      function sanitizeTokens(rawText) {
-        const norm = normalizeOkurigana(rawText);
-        const allowed = new Set(state.selected);
-        const seen = new Set();
-
-        return norm.replace(/[\[\［]([^\|\｜\]\］]+)[\|\｜]([^\]\］\n]*)[\]\］]/g, (_, kanji, yomi) => {
-          const cleanK = String(kanji || '').trim();
-          if (!cleanK) return '';
-          if (allowed.size > 0) {
-            const hasUnselected = Array.from(cleanK).some(ch => isKanji(ch) && !allowed.has(ch));
-            if (hasUnselected) return cleanK;
-          }
-          if (seen.has(cleanK)) return cleanK;
-          const cleanY = String(yomi || '').trim();
-          if (!cleanY || cleanY === 'よみ') {
-            if (FALLBACK_YOMI[cleanK]) {
-              seen.add(cleanK);
-              return `［${cleanK}|${FALLBACK_YOMI[cleanK]}］`;
-            }
-            return cleanK;
-          }
-          seen.add(cleanK);
-          return `［${cleanK}|${cleanY}］`;
-        });
-      }
-
-      function extractCoveredKanji(text) {
-        const set = new Set();
-        const re = /[\[\［]([^\|\｜\]\］]+)[\|\｜]([^\]\］\n]*)[\]\］]/g;
-        let m;
-        while ((m = re.exec(text)) !== null) {
-          const y = String(m[2] || '').trim();
-          if (y && y !== 'よみ') {
-            for (const ch of m[1]) set.add(ch);
-          }
-        }
-        return set;
       }
 
       // 不足している漢字だけをGemini APIで自然な短い文として生成して追記（テンプレート補完・ダミー「よみ」完全廃止）
